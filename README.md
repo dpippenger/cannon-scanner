@@ -44,6 +44,39 @@ the `.pdb` files next to it are for debugging.
 To try the app without the printer, run `fake-scanner.ps1` the same way, leave it open, and enter
 `127.0.0.1:8085` as the address in the app.
 
+GitHub also runs the tests and builds both versions for every pull request and every change to `main`.
+The builds can be downloaded from the run's page, under **Artifacts**, for 14 days.
+
+## Release it
+
+GitHub makes a release when a version tag is pushed. Pick the next version number, then run:
+
+    git tag v0.2.0
+    git push origin v0.2.0
+
+A few minutes later the **Releases** page has a new release with three files:
+`FlatbedScan-0.2.0-Intel-AMD-x64.exe`, `FlatbedScan-0.2.0-Snapdragon-arm64.exe` and `SHA256SUMS.txt`,
+which holds their checksums. If a test fails, no release is made. A tag with a hyphen, such as
+`v0.2.0-rc1`, is marked as a pre-release.
+
+Until signing is set up, the downloads are unsigned and Windows warns about an unknown publisher.
+Signing uses Microsoft's [Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/quickstart).
+It costs about $10 a month, and a person, as opposed to a company, must live in the US or Canada to sign up.
+To turn it on:
+
+1. In the Azure portal, create an Artifact Signing account, complete identity validation, and create a
+   **Public Trust** certificate profile.
+2. Create an app registration in Microsoft Entra ID. On the signing account, give it the
+   **Artifact Signing Certificate Profile Signer** role.
+3. Give the app registration a federated credential for **GitHub Actions**: this repository, entity type
+   **Environment**, environment name `release`.
+4. In the repository, open **Settings**, **Secrets and variables**, **Actions**, and add three secrets:
+   `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` from the app registration's overview page, and
+   `AZURE_SUBSCRIPTION_ID` from the signing account's overview page.
+5. On the **Variables** tab, add `ARTIFACT_SIGNING_ENDPOINT` (the signing account's **Account URI**) and
+   `ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME`. Add `ARTIFACT_SIGNING_ACCOUNT_NAME` last: once it has a
+   value, every release is signed, and one that can't be signed fails without publishing anything.
+
 ## What's in this folder
 
 | Path | Contents |
@@ -55,4 +88,6 @@ To try the app without the printer, run `fake-scanner.ps1` the same way, leave i
 | `specs/app.md` | What the app does and how it is put together |
 | `specs/escl-scanning.md` | How scanning works over the network, and what the TS6000 reported |
 | `build.ps1`, `test.ps1`, `fake-scanner.ps1` | Build tools |
+| `.github/workflows` | What GitHub runs: `ci.yml` for tests and builds, `release.yml` for releases |
+| `global.json` | Keeps the build on the .NET 10 SDK when a newer one is also installed |
 | `CLAUDE.md` | Notes for Claude when working on this code |
