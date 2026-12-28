@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Flatbed.App"
+        x:Class="Flatbed.App.MainWindow" Title="Flatbed Scan"
+        Width="1080" Height="740" MinWidth="820" MinHeight="600">
+  <Window.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,14,0,5" /></Style>
+    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="280,*,200" RowDefinitions="*,Auto">
+
+    <DockPanel Margin="20,10,20,20">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+        <Button x:Name="ScanButton" Classes="accent" Click="OnScan" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,12" FontSize="16" />
+        <Button x:Name="CancelButton" Click="OnCancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False">Cancel scan</Button>
+        <Button x:Name="SaveButton" Click="OnSave" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" HotKey="Ctrl+S">Save as PDF…</Button>
+        <Button x:Name="NewButton" Click="OnNew" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">Start a new document</Button>
+      </StackPanel>
+      <ScrollViewer>
+        <StackPanel x:Name="Options">
+          <TextBlock Classes="label">Scanner</TextBlock>
+          <ComboBox x:Name="ScannerBox" PlaceholderText="No scanner found" SelectionChanged="OnScannerChosen" />
+          <Button Click="OnFind" Margin="0,6,0,0">Search again</Button>
+          <Expander x:Name="AddressPanel" Header="Enter address" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+              <TextBox x:Name="AddressBox" PlaceholderText="192.168.1.50" KeyDown="OnAddressKey" />
+              <Button Click="OnConnect">Connect</Button>
+            </StackPanel>
+          </Expander>
+          <TextBlock Classes="label">Paper size</TextBlock>
+          <ComboBox x:Name="PaperBox" />
+          <TextBlock Classes="label">Quality</TextBlock>
+          <ComboBox x:Name="ResolutionBox" />
+          <TextBlock Classes="label">Color mode</TextBlock>
+          <ComboBox x:Name="ColorBox">
+            <ComboBoxItem>Color</ComboBoxItem>
+            <ComboBoxItem>Grayscale</ComboBoxItem>
+          </ComboBox>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+
+    <Border Grid.Column="1" Background="#18808080">
+      <Panel>
+        <StackPanel x:Name="EmptyHint" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="24">
+          <TextBlock FontSize="20" HorizontalAlignment="Center">Place a page face down on the glass</TextBlock>
+          <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center">Scan each page in turn, then save them all as one PDF.</TextBlock>
+        </StackPanel>
+        <DockPanel x:Name="PreviewPanel" IsVisible="False" Margin="16">
+          <WrapPanel x:Name="PageTools" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,12,0,0" ItemSpacing="6">
+            <Button Click="OnRotateLeft">Rotate left</Button>
+            <Button Click="OnRotateRight">Rotate right</Button>
+            <Button x:Name="UpButton" Click="OnMoveUp">Move up</Button>
+            <Button x:Name="DownButton" Click="OnMoveDown">Move down</Button>
+            <Button Click="OnDelete">Delete page</Button>
+          </WrapPanel>
+          <Viewbox>
+            <LayoutTransformControl x:Name="PreviewRotation">
+              <Image x:Name="Preview" />
+            </LayoutTransformControl>
+          </Viewbox>
+        </DockPanel>
+      </Panel>
+    </Border>
+
+    <ListBox x:Name="PageList" Grid.Column="2" SelectionChanged="OnPageSelected" AutomationProperties.Name="Pages">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:PageItem">
+          <StackPanel HorizontalAlignment="Center" Margin="0,6" Spacing="4">
+            <LayoutTransformControl HorizontalAlignment="Center">
+              <LayoutTransformControl.LayoutTransform><RotateTransform Angle="{Binding Rotation}" /></LayoutTransformControl.LayoutTransform>
+              <Image Source="{Binding Thumbnail}" Width="110" />
+            </LayoutTransformControl>
+            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <Border Grid.Row="1" Grid.ColumnSpan="3" Padding="20,10" BorderBrush="#30808080" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <ProgressBar x:Name="Busy" DockPanel.Dock="Right" Width="160" IsIndeterminate="True" IsVisible="False" />
+        <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>
