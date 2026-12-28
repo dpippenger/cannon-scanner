@@ -38,7 +38,8 @@ jobs:
   # Tests and builds with no rights beyond reading the code, so nothing that runs during the build
   # can publish a release or reach the signing identity.
   build:
-    name: Test and build
+    # Not "Test and build": that name belongs to the CI job that main requires.
+    name: Test and build the release
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
