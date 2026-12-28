@@ -23,7 +23,8 @@ For the TS6000 that means 100, 150, 200, 300 and 600 dpi. It also offers 75 and 
 above 600 dpi a page is huge and gains nothing for documents.
 
 **Pages.** Each scan adds one page to the end of the document. Pages can be previewed, rotated by 90 degrees,
-moved up or down, and deleted after a confirmation. A scan in progress can be cancelled.
+moved up or down, and deleted after a confirmation. A scan in progress can be cancelled. Closing the app during
+a scan cancels it, and the window stays open until the scanner has been told to drop the job.
 
 **Saving.** All pages go into one PDF. The suggested name is `Scan <date> <time>` in Documents. Ctrl+S also saves.
 Closing the app or starting a new document asks first if there are unsaved pages.

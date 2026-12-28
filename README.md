@@ -12,7 +12,7 @@ it uses eSCL, the HTTP protocol behind AirPrint scanning.
 | App on a Windows PC | Runs, and reported to work. |
 | Multi-page PDF from real documents | Not confirmed yet. |
 | Snapdragon (ARM64) version | Builds, but has not been run on a Snapdragon PC yet. |
-| Automated tests | All 19 pass on Linux. Not run on Windows yet. |
+| Automated tests | All 20 pass on Linux. Not run on Windows yet. |
 
 ## Use the app
 

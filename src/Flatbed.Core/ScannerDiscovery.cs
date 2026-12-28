@@ -19,12 +19,21 @@ public static class ScannerDiscovery
 
     public static async Task<IReadOnlyList<FoundScanner>> FindAsync(TimeSpan duration, CancellationToken cancel = default)
     {
-        IPAddress[] interfaces = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Select(a => a.Address)
-            .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
-            .ToArray();
+        IPAddress[] interfaces;
+        try
+        {
+            interfaces = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
+                .ToArray();
+        }
+        catch (NetworkInformationException)
+        {
+            // Windows can fail here while an adapter is connecting or being removed. Searching again works.
+            return [];
+        }
 
         // Asking on every interface matters on PCs with virtual adapters, such as WSL or a VPN.
         IReadOnlyList<FoundScanner>[] results = await Task.WhenAll(interfaces.Select(a => QueryAsync(a, duration, cancel)));

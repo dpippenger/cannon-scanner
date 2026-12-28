@@ -13,10 +13,10 @@ public static class PdfWriter
     public static void Save(string path, IReadOnlyList<ScannedPage> pages)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write);
         try
         {
-            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
-                Write(file, pages);
+            using (file) Write(file, pages);
             File.Move(temp, path, overwrite: true);
         }
         catch

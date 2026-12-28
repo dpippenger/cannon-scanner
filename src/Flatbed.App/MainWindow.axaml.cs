@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
     private EsclClient? _client;
     private ScannerCapabilities? _caps;
     private CancellationTokenSource? _scan;
-    private bool _working, _unsaved;
+    private bool _working, _unsaved, _closeAfterScan;
 
     public MainWindow()
     {
@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
         PaperBox.ItemsSource = PaperSize.All;
         PaperBox.SelectedIndex = Math.Clamp(_settings.Paper, 0, PaperSize.All.Count - 1);
         ColorBox.SelectedIndex = _settings.Color ? 0 : 1;
-        ShowResolutions([150, 300, 600]);
+        ShowResolutions([_settings.Resolution]); // until a scanner says what it offers
         _pages.CollectionChanged += (_, _) => { for (int i = 0; i < _pages.Count; i++) _pages[i].Number = i + 1; _unsaved = _pages.Count > 0; Refresh(); };
         Opened += async (_, _) => await StartAsync();
         Closing += OnClosing;
@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
     private async Task StartAsync()
     {
         if (_settings.ScannerAddress is { } saved && Uri.TryCreate(saved, UriKind.Absolute, out Uri? address) &&
+            address.Scheme is "http" or "https" &&
             await ConnectAsync(new FoundScanner(_settings.ScannerName ?? "Scanner", address)))
             return;
         await FindAsync();
@@ -157,6 +158,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 ScannedPage page = await _client.ScanAsync(_caps, options, _scan.Token);
+                _scan.Token.ThrowIfCancellationRequested(); // cancelled while the scanner was finishing the job
                 PageItem item = await Task.Run(() => new PageItem(page));
                 _pages.Add(item);
                 PageList.SelectedItem = item;
@@ -171,6 +173,11 @@ public sealed partial class MainWindow : Window
         SetWorking(null);
         Status.Text = result;
         ScanButton.Focus();
+        if (_closeAfterScan)
+        {
+            _closeAfterScan = false;
+            Close();
+        }
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e)
@@ -267,11 +274,21 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (!_unsaved) { _scan?.Cancel(); return; }
-        e.Cancel = true;
-        if (!await ConfirmDiscardAsync("Close")) return;
-        _unsaved = false;
-        Close();
+        if (_unsaved)
+        {
+            e.Cancel = true;
+            if (!await ConfirmDiscardAsync("Close")) return;
+            _unsaved = false;
+            Close();
+        }
+        else if (_scan != null)
+        {
+            // Stay open until the scan has ended and its job is deleted, or the scanner is left busy.
+            e.Cancel = true;
+            _closeAfterScan = true;
+            _scan.Cancel();
+            Status.Text = "Cancelling…";
+        }
     }
 
     private async Task<bool> ConfirmDiscardAsync(string title) =>

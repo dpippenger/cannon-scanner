@@ -40,6 +40,10 @@ public sealed class FakeEsclServer : IDisposable
     public HttpStatusCode? CreateFailure { get; set; }
     public bool LosePage { get; set; }
     public TimeSpan ScanTime { get; set; }
+    /// <summary>Real printers often report a host name that the PC can't resolve.</summary>
+    public string JobsLocation { get; set; } = "http://PRINTER-ABC.local/eSCL/ScanJobs";
+    /// <summary>Completes when a page is first asked for.</summary>
+    public TaskCompletionSource PageRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public FakeEsclServer(byte[] color, byte[] gray, int port)
     {
@@ -88,8 +92,7 @@ public sealed class FakeEsclServer : IDisposable
                 Requests.Add(settings);
                 _next = settings.Elements().First(e => e.Name.LocalName == "ColorMode").Value == "RGB24" ? _color : _gray;
                 response.StatusCode = 201;
-                // Real printers often report a host name that the PC can't resolve.
-                response.Headers["Location"] = $"http://PRINTER-ABC.local/eSCL/ScanJobs/{++_jobs}";
+                response.Headers["Location"] = $"{JobsLocation}/{++_jobs}";
             }
         }
         else if (method == "GET" && path.EndsWith("/NextDocument") && !LosePage)
@@ -97,6 +100,7 @@ public sealed class FakeEsclServer : IDisposable
             if (BusyRepliesOnDownload > 0) { BusyRepliesOnDownload--; response.StatusCode = 503; }
             else
             {
+                PageRequested.TrySetResult();
                 await Task.Delay(ScanTime);
                 response.StatusCode = 200;
                 response.ContentType = "image/jpeg";

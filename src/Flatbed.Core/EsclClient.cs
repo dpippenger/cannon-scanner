@@ -21,6 +21,10 @@ public sealed class ScannerException(string message, Exception? inner = null) : 
 /// <summary>Scans over the network with eSCL, the HTTP protocol behind AirPrint scanning.</summary>
 public sealed class EsclClient : IDisposable
 {
+    // Replies are held in memory, so a device must not be able to send without end.
+    // A page limit of 256 MB is more than a whole-glass 600 dpi scan with no compression at all.
+    private const long MaxReplyBytes = 1 << 20, MaxPageBytes = 256 << 20;
+
     private readonly HttpClient _http;
     private readonly Uri _base;
 
@@ -37,8 +41,8 @@ public sealed class EsclClient : IDisposable
             // Printers use certificates they signed themselves, so there is no authority to check against.
             handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
         }
-        // A 600 dpi page can take minutes to arrive.
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+        // SendAsync sets the time limit for each request, and it covers the reply's body too.
+        _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     /// <summary>Accepts what a person might type: an IP address, a host name or a full address.</summary>
@@ -100,8 +104,8 @@ public sealed class EsclClient : IDisposable
     {
         XNamespace scan = "http://schemas.hp.com/imaging/escl/2011/05/03";
         XNamespace pwg = "http://www.pwg.org/schemas/2010/12/sm";
-        string wanted = options.Color ? "RGB24" : "Grayscale8";
-        string mode = caps.ColorModes.Count == 0 || caps.ColorModes.Contains(wanted) ? wanted : "RGB24";
+        string wanted = options.Color ? "RGB24" : "Grayscale8", other = options.Color ? "Grayscale8" : "RGB24";
+        string mode = !caps.ColorModes.Contains(wanted) && caps.ColorModes.Contains(other) ? other : wanted;
         var root = new XElement(scan + "ScanSettings",
             new XAttribute(XNamespace.Xmlns + "scan", scan),
             new XAttribute(XNamespace.Xmlns + "pwg", pwg),
@@ -123,7 +127,7 @@ public sealed class EsclClient : IDisposable
 
     private async Task<Uri> CreateJobAsync(string settings, CancellationToken cancel)
     {
-        using HttpResponseMessage response = await SendWhenReadyAsync(HttpMethod.Post, new Uri(_base, "ScanJobs"), settings, cancel);
+        using HttpResponseMessage response = await SendWhenReadyAsync(HttpMethod.Post, new Uri(_base, "ScanJobs"), settings, MaxReplyBytes, cancel);
         if (response.StatusCode != HttpStatusCode.Created)
         {
             throw new ScannerException(response.StatusCode switch
@@ -134,30 +138,23 @@ public sealed class EsclClient : IDisposable
             });
         }
         string? location = response.Headers.TryGetValues("Location", out var values) ? values.FirstOrDefault() : null;
-        if (string.IsNullOrWhiteSpace(location))
+        if (string.IsNullOrWhiteSpace(location) || !Uri.TryCreate(_base, location, out Uri? reported))
             throw new ScannerException("The scanner accepted the scan but didn't say where to collect it.");
-        // Keep only the path: printers often report a host name that this PC can't resolve.
-        string path = new Uri(_base, location).AbsolutePath;
-        return new Uri(_base, path.TrimEnd('/') + "/");
+        // Keep only the path: printers often report a host name that this PC can't resolve. The builder keeps
+        // this scanner's own host, even for a path that starts with "//" and would otherwise read as a host name.
+        return new UriBuilder(_base) { Path = reported.AbsolutePath.TrimEnd('/') + "/", Query = "", Fragment = "" }.Uri;
     }
 
     private async Task<byte[]> DownloadPageAsync(Uri job, CancellationToken cancel)
     {
-        using HttpResponseMessage response = await SendWhenReadyAsync(HttpMethod.Get, new Uri(job, "NextDocument"), null, cancel);
+        using HttpResponseMessage response = await SendWhenReadyAsync(HttpMethod.Get, new Uri(job, "NextDocument"), null, MaxPageBytes, cancel);
         if (!response.IsSuccessStatusCode)
         {
             throw new ScannerException(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone
                 ? "The scanner stopped before sending the page. Check its screen for a message."
                 : $"The scanner couldn't deliver the page (HTTP {(int)response.StatusCode}).");
         }
-        try
-        {
-            return await response.Content.ReadAsByteArrayAsync(cancel);
-        }
-        catch (Exception e) when (e is HttpRequestException or IOException)
-        {
-            throw new ScannerException("The connection dropped in the middle of the scan. Please scan this page again.", e);
-        }
+        return await response.Content.ReadAsByteArrayAsync(cancel);
     }
 
     private async Task DeleteJobAsync(Uri job)
@@ -173,32 +170,43 @@ public sealed class EsclClient : IDisposable
     }
 
     /// <summary>Asks again while the scanner answers that it is busy, and returns its last answer.</summary>
-    private async Task<HttpResponseMessage> SendWhenReadyAsync(HttpMethod method, Uri uri, string? xml, CancellationToken cancel)
+    private async Task<HttpResponseMessage> SendWhenReadyAsync(HttpMethod method, Uri uri, string? xml, long maxBytes, CancellationToken cancel)
     {
         for (int attempt = 0; ; attempt++)
         {
-            HttpResponseMessage response = await SendAsync(method, uri, xml, cancel);
+            HttpResponseMessage response = await SendAsync(method, uri, xml, cancel, maxBytes: maxBytes);
             if (response.StatusCode != HttpStatusCode.ServiceUnavailable || attempt >= MaxRetries) return response;
             response.Dispose();
             await Task.Delay(RetryDelay, cancel);
         }
     }
 
+    /// <summary>Sends a request and reads the whole reply, within a time limit and a size limit.</summary>
     /// <param name="cancel">The person's own cancel, which is passed on as a cancellation.</param>
-    /// <param name="limit">A time limit; when it ends the call, that is a failure.</param>
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, string? xml, CancellationToken cancel, TimeSpan? limit = null)
+    /// <param name="limit">The time limit; when it ends the call, that is a failure. A 600 dpi page can take minutes to arrive.</param>
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, string? xml, CancellationToken cancel, TimeSpan? limit = null, long maxBytes = MaxReplyBytes)
     {
         using var request = new HttpRequestMessage(method, uri);
         if (xml != null) request.Content = new StringContent(xml, Encoding.UTF8, "text/xml");
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        if (limit != null) limited.CancelAfter(limit.Value);
+        limited.CancelAfter(limit ?? TimeSpan.FromMinutes(5));
+        HttpResponseMessage? response = null;
         try
         {
-            return await _http.SendAsync(request, limited.Token);
+            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limited.Token);
+            await response.Content.LoadIntoBufferAsync(maxBytes, limited.Token);
+            return response;
         }
-        catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
+        catch (Exception e)
         {
-            throw new ScannerException("Can't reach the scanner. Check that it's switched on and on the same network as this PC.", e);
+            response?.Dispose();
+            if (e is HttpRequestException or IOException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
+            {
+                throw new ScannerException(response == null
+                    ? "Can't reach the scanner. Check that it's switched on and on the same network as this PC."
+                    : "The connection dropped while the scanner was replying. Please try again.", e);
+            }
+            throw;
         }
     }
 

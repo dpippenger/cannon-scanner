@@ -50,7 +50,7 @@ Settings for a color Letter page at 300 dpi:
 
 - `Version` repeats the version the scanner reported.
 - Width and height are always in 1/300 inch, whatever the resolution, and are limited to the size of the glass.
-- `ColorMode` is `RGB24` or `Grayscale8`. If grayscale isn't offered, the app asks for color.
+- `ColorMode` is `RGB24` or `Grayscale8`. If the scanner offers only one of the two, the app asks for that one.
 
 ## Problems and replies
 
@@ -60,10 +60,13 @@ Settings for a color Letter page at 300 dpi:
 | 409 when starting | Says the scanner rejected the settings |
 | 404 or 410 when collecting | Says the scanner stopped before sending the page |
 | `Location` with an unknown host name | Uses only its path, with the address already in use |
+| `Location` that can't be read as an address | Says the scanner didn't say where to collect the scan |
 | No answer | Says the scanner can't be reached |
+| Connection lost, or the limits below passed, during a reply | Says the connection dropped |
 
-Any single request may take up to 5 minutes, because a 600 dpi page can be slow to arrive. HTTPS certificates are
-not checked, because printers sign their own.
+Any single request may take up to 5 minutes, reply included, because a 600 dpi page can be slow to arrive. A reply
+may be up to 1 MB, or 256 MB for a page, so that a device which isn't a scanner can't fill the PC's memory.
+HTTPS certificates are not checked, because printers sign their own.
 
 ## What the TS6000 reported (27 December 2026)
 

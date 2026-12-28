@@ -11,11 +11,12 @@ public sealed class ScanTests : IDisposable
     private static readonly byte[] Color = File.ReadAllBytes("fixtures/color.jpg");
     private static readonly byte[] Gray = File.ReadAllBytes("fixtures/gray.jpg");
     private readonly FakeEsclServer _server = new(Color, Gray, FreePort());
+    private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("flatbed-tests-");
     private readonly EsclClient _client;
 
     public ScanTests() => _client = new EsclClient(_server.Address) { RetryDelay = TimeSpan.FromMilliseconds(5), MaxRetries = 5 };
 
-    public void Dispose() { _client.Dispose(); _server.Dispose(); }
+    public void Dispose() { _client.Dispose(); _server.Dispose(); _temp.Delete(recursive: true); }
 
     private static int FreePort()
     {
@@ -72,6 +73,14 @@ public sealed class ScanTests : IDisposable
     }
 
     [Fact]
+    public async Task StaysWithTheScannerWhenTheJobPathLooksLikeAHostName()
+    {
+        _server.JobsLocation = "http://PRINTER-ABC.local//elsewhere.invalid/eSCL/ScanJobs";
+        Assert.Equal(Color, (await Scan(PaperSize.Letter, 300, true)).JpegData);
+        Assert.Single(_server.DeletedJobs);
+    }
+
+    [Fact]
     public async Task WaitsWhileBusy()
     {
         _server.BusyRepliesOnCreate = 2;
@@ -105,8 +114,11 @@ public sealed class ScanTests : IDisposable
     public async Task CancelReleasesTheJob()
     {
         _server.ScanTime = TimeSpan.FromSeconds(5);
-        using var cancel = new CancellationTokenSource(500);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Scan(PaperSize.Letter, 300, true, cancel.Token));
+        using var cancel = new CancellationTokenSource();
+        Task<ScannedPage> scan = Scan(PaperSize.Letter, 300, true, cancel.Token);
+        await _server.PageRequested.Task;
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
         Assert.Single(_server.DeletedJobs);
     }
 
@@ -131,7 +143,7 @@ public sealed class ScanTests : IDisposable
     [Fact]
     public void WritesMultiPagePdf()
     {
-        string path = Path.Combine(Path.GetTempPath(), "flatbed-test.pdf");
+        string path = Path.Combine(_temp.FullName, "test.pdf");
         PdfWriter.Save(path, [new(Color, 8.5, 11), new ScannedPage(Gray, 8.5, 11).Rotate(-90)]);
         byte[] pdf = File.ReadAllBytes(path);
         string text = Encoding.Latin1.GetString(pdf);
@@ -146,7 +158,7 @@ public sealed class ScanTests : IDisposable
     [Fact]
     public void FailedSaveKeepsTheExistingFile()
     {
-        string path = Path.Combine(Path.GetTempPath(), "flatbed-keep.pdf");
+        string path = Path.Combine(_temp.FullName, "keep.pdf");
         File.WriteAllText(path, "original");
         Assert.Throws<InvalidDataException>(() => PdfWriter.Save(path, [new([1, 2, 3, 4], 1, 1)]));
         Assert.Equal("original", File.ReadAllText(path));
