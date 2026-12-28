@@ -66,10 +66,11 @@ To turn it on:
 
 1. In the Azure portal, create an Artifact Signing account, complete identity validation, and create a
    **Public Trust** certificate profile.
-2. Create an app registration in Microsoft Entra ID. On the signing account, give it the
-   **Artifact Signing Certificate Profile Signer** role.
+2. Create an app registration in Microsoft Entra ID. On that certificate profile, not on the whole account,
+   give it the **Artifact Signing Certificate Profile Signer** role.
 3. Give the app registration a federated credential for **GitHub Actions**: this repository, entity type
-   **Environment**, environment name `release`.
+   **Environment**, environment name `release`. In the repository's **Settings**, **Environments**, that
+   environment accepts only `v` tags. Keep it that way: whatever can run in it can sign.
 4. In the repository, open **Settings**, **Secrets and variables**, **Actions**, and add three secrets:
    `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` from the app registration's overview page, and
    `AZURE_SUBSCRIPTION_ID` from the signing account's overview page.

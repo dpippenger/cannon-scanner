@@ -12,9 +12,10 @@
 #
 # No password or certificate file is stored. Azure trusts this workflow through a federated credential on
 # the app registration: scenario "GitHub Actions deploying Azure resources", this repository, entity type
-# "Environment", environment name "release". The job below runs in that environment, which GitHub creates
-# on the first release. If the Azure sign-in is refused, its error message shows the subject GitHub sent;
-# the credential's subject must be exactly that text.
+# "Environment", environment name "release". Only the publish job below runs in that environment, and the
+# environment accepts only v tags (Settings, Environments), so nothing else in the repository can sign.
+# If the Azure sign-in is refused, its error message shows the subject GitHub sent; the credential's
+# subject must be exactly that text.
 name: Release
 
 on:
@@ -27,36 +28,41 @@ env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
+defaults:
+  run:
+    # A script that throws or exits with an error code fails its step in this shell.
+    shell: pwsh
+
+# Actions are pinned to exact commits here, because this workflow can publish and sign.
 jobs:
-  release:
-    name: Test, build and publish
+  # Tests and builds with no rights beyond reading the code, so nothing that runs during the build
+  # can publish a release or reach the signing identity.
+  build:
+    name: Test and build
     runs-on: windows-latest
-    timeout-minutes: 30
-    environment: release   # the name Azure trusts for signing; see the top of this file
+    timeout-minutes: 20
     permissions:
-      contents: write   # create the release
-      id-token: write   # sign in to Azure without a stored password; unused while signing is off
-    defaults:
-      run:
-        # A script that throws or exits with an error code fails its step in this shell.
-        shell: pwsh
-    env:
-      TAG: ${{ github.ref_name }}
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$') {
+          if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$') {
             throw "The tag '$env:TAG' is not a version such as v1.2.3 or v1.2.3-rc1."
           }
-          "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # global.json keeps the build on the .NET 10 SDK, although the runner also has newer ones.
       - name: Install the .NET 10 SDK
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -64,7 +70,38 @@ jobs:
         run: ./test.ps1
 
       - name: Build both PC types
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: ./build.ps1 -Version $env:VERSION
+
+      - name: Hand the builds to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build
+          path: |
+            publish/win-x64/FlatbedScan.exe
+            publish/win-arm64/FlatbedScan.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release   # the name Azure trusts for signing; see the top of this file
+    permissions:
+      contents: write   # create the release
+      id-token: write   # sign in to Azure without a stored password; unused while signing is off
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Fetch the builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build
+          path: publish
 
       # Signing comes after the build because a single-file .exe is signed as a whole, like any other .exe.
       # The Azure sign-in is short-lived, so it stays directly before the step that uses it.
@@ -125,6 +162,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           $flags = @()
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }

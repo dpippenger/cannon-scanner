@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'The .NET 10 SDK is not installed. Get it from https://dotnet.microsoft.com/download/dotnet/10.0'
 }
-$versionArgs = if ($Version) { , "-p:Version=$Version" } else { @() }
+$versionArgs = @(if ($Version) { "-p:Version=$Version" })
 foreach ($rid in $Runtime) {
     $out = Join-Path (Join-Path $PSScriptRoot 'publish') $rid
     dotnet publish (Join-Path $PSScriptRoot 'src/Flatbed.App') -c Release -r $rid --self-contained -o $out `
