@@ -1,0 +1,171 @@
+# Pushing a tag such as v0.2.0 tests, builds and publishes a GitHub release with both versions of the app.
+#
+# Signing is optional. It is off until the repository variable ARTIFACT_SIGNING_ACCOUNT_NAME has a value,
+# and an unsigned release says so in its run summary. To sign, this workflow reads:
+#
+#   Variables  ARTIFACT_SIGNING_ACCOUNT_NAME              the Artifact Signing account's name (the on switch)
+#              ARTIFACT_SIGNING_ENDPOINT                  its "Account URI", e.g. https://eus.codesigning.azure.net/
+#              ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME  the Public Trust certificate profile's name
+#   Secrets    AZURE_CLIENT_ID                            the app registration's Application (client) ID
+#              AZURE_TENANT_ID                            its Directory (tenant) ID
+#              AZURE_SUBSCRIPTION_ID                      the subscription that holds the signing account
+#
+# No password or certificate file is stored. Azure trusts this workflow through a federated credential on
+# the app registration: scenario "GitHub Actions deploying Azure resources", this repository, entity type
+# "Environment", environment name "release". Only the publish job below runs in that environment, and the
+# environment accepts only v tags (Settings, Environments), so nothing else in the repository can sign.
+# If the Azure sign-in is refused, its error message shows the subject GitHub sent; the credential's
+# subject must be exactly that text.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+defaults:
+  run:
+    # A script that throws or exits with an error code fails its step in this shell.
+    shell: pwsh
+
+# Actions are pinned to exact commits here, because this workflow can publish and sign.
+jobs:
+  # Tests and builds with no rights beyond reading the code, so nothing that runs during the build
+  # can publish a release or reach the signing identity.
+  build:
+    # Not "Test and build": that name belongs to the CI job that main requires.
+    name: Test and build the release
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$') {
+            throw "The tag '$env:TAG' is not a version such as v1.2.3 or v1.2.3-rc1."
+          }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # global.json keeps the build on the .NET 10 SDK, although the runner also has newer ones.
+      - name: Install the .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: ./test.ps1
+
+      - name: Build both PC types
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./build.ps1 -Version $env:VERSION
+
+      - name: Hand the builds to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build
+          path: |
+            publish/win-x64/FlatbedScan.exe
+            publish/win-arm64/FlatbedScan.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release   # the name Azure trusts for signing; see the top of this file
+    permissions:
+      contents: write   # create the release
+      id-token: write   # sign in to Azure without a stored password; unused while signing is off
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Fetch the builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build
+          path: publish
+
+      # Signing comes after the build because a single-file .exe is signed as a whole, like any other .exe.
+      # The Azure sign-in is short-lived, so it stays directly before the step that uses it.
+      - name: Sign in to Azure
+        if: vars.ARTIFACT_SIGNING_ACCOUNT_NAME != ''
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign both versions
+        if: vars.ARTIFACT_SIGNING_ACCOUNT_NAME != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          files: |
+            ${{ github.workspace }}\publish\win-x64\FlatbedScan.exe
+            ${{ github.workspace }}\publish\win-arm64\FlatbedScan.exe
+          description: Flatbed Scan
+          # A cache saved by one tag's run can't be read by the next tag's, so it would only cost time.
+          cache-dependencies: false
+
+      # The signing certificate lasts three days. The timestamp is what keeps the signature valid after that.
+      - name: Check the signatures
+        if: vars.ARTIFACT_SIGNING_ACCOUNT_NAME != ''
+        run: |
+          foreach ($exe in 'publish/win-x64/FlatbedScan.exe', 'publish/win-arm64/FlatbedScan.exe') {
+            $signature = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "$exe has no valid, timestamped signature: $($signature.Status). $($signature.StatusMessage)"
+            }
+            "Signed ``$exe`` as $($signature.SignerCertificate.Subject)" >> $env:GITHUB_STEP_SUMMARY
+            "" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Say that this release is unsigned
+        if: vars.ARTIFACT_SIGNING_ACCOUNT_NAME == ''
+        run: |
+          $note = 'Signing is not set up, so these downloads are UNSIGNED and Windows will warn about an ' +
+                  'unknown publisher. To turn signing on, see "Release it" in README.md.'
+          Write-Host "::warning title=Unsigned release::$note"
+          "**Unsigned release.** $note" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Name the downloads and write their checksums
+        run: |
+          $version = $env:VERSION
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item publish/win-x64/FlatbedScan.exe "dist/FlatbedScan-$version-Intel-AMD-x64.exe"
+          Copy-Item publish/win-arm64/FlatbedScan.exe "dist/FlatbedScan-$version-Snapdragon-arm64.exe"
+          $lines = Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          ($lines -join "`n") + "`n" | Set-Content dist/SHA256SUMS.txt -NoNewline
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $flags = @()
+          if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
+          gh release create $env:TAG (Get-ChildItem dist -File).FullName `
+            --title "Flatbed Scan $env:VERSION" --generate-notes --verify-tag @flags
