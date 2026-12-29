@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Flatbed.App"
         x:Class="Flatbed.App.MainWindow" Title="Flatbed Scan"
-        Width="1120" Height="760" MinWidth="900" MinHeight="620"
+        Width="1120" Height="760" MinWidth="820" MinHeight="600"
         Background="{DynamicResource AppBackground}">
   <Window.Styles>
     <Style Selector="Border.card">
@@ -94,31 +94,32 @@
     </Style>
   </Window.Styles>
 
-  <Grid ColumnDefinitions="300,*,236" RowDefinitions="*,Auto">
+  <Grid ColumnDefinitions="280,*,224" RowDefinitions="*,Auto">
 
     <!-- Left: the scanner and how to scan -->
     <DockPanel Margin="16,16,8,16">
-      <Panel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-        <Button x:Name="ScanButton" Classes="accent wide main" Click="OnScan">
+      <!-- Cancel appears above Scan, never in its place, so a second click on Scan can't cancel the scan it started. -->
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+        <Button x:Name="CancelButton" Classes="wide" Click="OnCancel" IsVisible="False" AutomationProperties.Name="Cancel scan">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE711;" FontSize="14" />
+            <TextBlock>Cancel scan</TextBlock>
+          </StackPanel>
+        </Button>
+        <Button x:Name="ScanButton" Classes="accent wide main" Click="OnScan" AutomationProperties.Name="{Binding #ScanLabel.Text}">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <TextBlock Classes="icon" Text="&#xE8FE;" FontSize="18" />
             <TextBlock x:Name="ScanLabel" />
           </StackPanel>
         </Button>
-        <Button x:Name="CancelButton" Classes="wide main" Click="OnCancel" IsVisible="False">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Classes="icon" Text="&#xE711;" />
-            <TextBlock>Cancel scan</TextBlock>
-          </StackPanel>
-        </Button>
-      </Panel>
+      </StackPanel>
       <ScrollViewer>
         <StackPanel x:Name="Options" Spacing="12">
           <Border Classes="card">
             <StackPanel>
               <TextBlock Classes="title" Margin="0,0,0,10">Scanner</TextBlock>
               <ComboBox x:Name="ScannerBox" PlaceholderText="No scanner found" SelectionChanged="OnScannerChosen" />
-              <Button Classes="subtle" Click="OnFind" Margin="-8,6,0,0">
+              <Button Classes="subtle" Click="OnFind" Margin="-8,6,0,0" AutomationProperties.Name="Search again">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Classes="icon" Text="&#xE72C;" FontSize="14" />
                   <TextBlock>Search again</TextBlock>
@@ -204,13 +205,13 @@
     <!-- Right: the document -->
     <DockPanel Grid.Column="2" Margin="8,16,16,16">
       <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,12,0,0">
-        <Button x:Name="SaveButton" Classes="wide" Click="OnSave" HotKey="Ctrl+S">
+        <Button x:Name="SaveButton" Classes="wide" Click="OnSave" HotKey="Ctrl+S" AutomationProperties.Name="Save as PDF">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Classes="icon" Text="&#xE74E;" />
             <TextBlock>Save as PDF…</TextBlock>
           </StackPanel>
         </Button>
-        <Button x:Name="NewButton" Classes="wide subtle" Click="OnNew">
+        <Button x:Name="NewButton" Classes="wide subtle" Click="OnNew" AutomationProperties.Name="Start a new document">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Classes="icon" Text="&#xE710;" FontSize="14" />
             <TextBlock>Start a new document</TextBlock>

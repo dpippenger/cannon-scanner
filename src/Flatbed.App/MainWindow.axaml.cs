@@ -309,8 +309,6 @@ public sealed partial class MainWindow : Window
         var selected = PageList.SelectedItem as PageItem;
         ScanLabel.Text = hasPages ? "Scan next page" : "Scan page";
         ScanButton.IsEnabled = _client != null && !_working;
-        // While a scan runs, Cancel takes the Scan button's place.
-        ScanButton.IsVisible = _scan == null;
         CancelButton.IsVisible = _scan != null;
         PagesTitle.Text = hasPages ? $"Pages ({_pages.Count})" : "Pages";
         NoPages.IsVisible = !hasPages;
