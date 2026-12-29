@@ -307,9 +307,11 @@ public sealed partial class MainWindow : Window
     {
         bool hasPages = _pages.Count > 0;
         var selected = PageList.SelectedItem as PageItem;
-        ScanButton.Content = hasPages ? "Scan next page" : "Scan page";
+        ScanLabel.Text = hasPages ? "Scan next page" : "Scan page";
         ScanButton.IsEnabled = _client != null && !_working;
         CancelButton.IsVisible = _scan != null;
+        PagesTitle.Text = hasPages ? $"Pages ({_pages.Count})" : "Pages";
+        NoPages.IsVisible = !hasPages;
         SaveButton.IsEnabled = NewButton.IsEnabled = hasPages && !_working;
         Options.IsEnabled = PageTools.IsEnabled = !_working;
         Busy.IsVisible = _working;
