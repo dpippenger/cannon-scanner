@@ -1,0 +1,29 @@
+# Dependabot opens pull requests when a library or a GitHub Action has a newer version.
+# Fixes for known vulnerabilities don't wait for the weekly check: Dependabot security updates,
+# switched on in the repository's settings, open those as soon as an advisory is published.
+version: 2
+updates:
+  # There is no solution file, so Dependabot is pointed at the folders that hold the projects.
+  - package-ecosystem: nuget
+    directories:
+      - /src/*
+      - /tests/*
+      - /tools/*
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      # The Avalonia packages share one version number and must move together.
+      avalonia:
+        patterns: ['Avalonia*']
+
+  # Covers both workflows, including the actions that release.yml pins to exact commits.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
