@@ -1,86 +1,256 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Flatbed.App"
         x:Class="Flatbed.App.MainWindow" Title="Flatbed Scan"
-        Width="1080" Height="740" MinWidth="820" MinHeight="600">
+        Width="1120" Height="760" MinWidth="900" MinHeight="620"
+        Background="{DynamicResource AppBackground}">
   <Window.Styles>
-    <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,14,0,5" /></Style>
-    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
-  </Window.Styles>
-  <Grid ColumnDefinitions="280,*,200" RowDefinitions="*,Auto">
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource SubtleText}" />
+      <Setter Property="Margin" Value="0,12,0,4" />
+    </Style>
+    <Style Selector="TextBlock.icon">
+      <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
 
-    <DockPanel Margin="20,10,20,20">
-      <StackPanel DockPanel.Dock="Bottom" Spacing="8">
-        <Button x:Name="ScanButton" Classes="accent" Click="OnScan" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,12" FontSize="16" />
-        <Button x:Name="CancelButton" Click="OnCancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False">Cancel scan</Button>
-        <Button x:Name="SaveButton" Click="OnSave" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" HotKey="Ctrl+S">Save as PDF…</Button>
-        <Button x:Name="NewButton" Click="OnNew" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">Start a new document</Button>
-      </StackPanel>
+    <Style Selector="Button.wide">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Button.main">
+      <Setter Property="Padding" Value="12,12" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- A button with no box until the pointer is over it. -->
+    <Style Selector="Button.subtle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtleHover}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.subtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtlePressed}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.subtle:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Pages: the chosen one gets a ring in the accent color, not a solid block. -->
+    <Style Selector="ListBox#PageList ListBoxItem">
+      <Setter Property="Padding" Value="8,10,8,8" />
+      <Setter Property="Margin" Value="6,2" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBox#PageList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtleHover}" />
+    </Style>
+    <Style Selector="ListBox#PageList ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtlePressed}" />
+    </Style>
+    <Style Selector="ListBox#PageList ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtleHover}" />
+    </Style>
+    <Style Selector="ListBox#PageList ListBoxItem:selected:focus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtlePressed}" />
+    </Style>
+    <Style Selector="ListBox#PageList Border.thumb">
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="1" />
+    </Style>
+    <Style Selector="ListBox#PageList ListBoxItem:selected Border.thumb">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="300,*,236" RowDefinitions="*,Auto">
+
+    <!-- Left: the scanner and how to scan -->
+    <DockPanel Margin="16,16,8,16">
+      <Panel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+        <Button x:Name="ScanButton" Classes="accent wide main" Click="OnScan">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="icon" Text="&#xE8FE;" FontSize="18" />
+            <TextBlock x:Name="ScanLabel" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="CancelButton" Classes="wide main" Click="OnCancel" IsVisible="False">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="icon" Text="&#xE711;" />
+            <TextBlock>Cancel scan</TextBlock>
+          </StackPanel>
+        </Button>
+      </Panel>
       <ScrollViewer>
-        <StackPanel x:Name="Options">
-          <TextBlock Classes="label">Scanner</TextBlock>
-          <ComboBox x:Name="ScannerBox" PlaceholderText="No scanner found" SelectionChanged="OnScannerChosen" />
-          <Button Click="OnFind" Margin="0,6,0,0">Search again</Button>
-          <Expander x:Name="AddressPanel" Header="Enter address" Margin="0,8,0,0" HorizontalAlignment="Stretch">
-            <StackPanel Spacing="8">
-              <TextBox x:Name="AddressBox" PlaceholderText="192.168.1.50" KeyDown="OnAddressKey" />
-              <Button Click="OnConnect">Connect</Button>
+        <StackPanel x:Name="Options" Spacing="12">
+          <Border Classes="card">
+            <StackPanel>
+              <TextBlock Classes="title" Margin="0,0,0,10">Scanner</TextBlock>
+              <ComboBox x:Name="ScannerBox" PlaceholderText="No scanner found" SelectionChanged="OnScannerChosen" />
+              <Button Classes="subtle" Click="OnFind" Margin="-8,6,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Classes="icon" Text="&#xE72C;" FontSize="14" />
+                  <TextBlock>Search again</TextBlock>
+                </StackPanel>
+              </Button>
+              <Expander x:Name="AddressPanel" Header="Enter address" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBox x:Name="AddressBox" PlaceholderText="192.168.1.50" KeyDown="OnAddressKey" />
+                  <Button Grid.Column="1" Click="OnConnect">Connect</Button>
+                </Grid>
+              </Expander>
             </StackPanel>
-          </Expander>
-          <TextBlock Classes="label">Paper size</TextBlock>
-          <ComboBox x:Name="PaperBox" />
-          <TextBlock Classes="label">Quality</TextBlock>
-          <ComboBox x:Name="ResolutionBox" />
-          <TextBlock Classes="label">Color mode</TextBlock>
-          <ComboBox x:Name="ColorBox">
-            <ComboBoxItem>Color</ComboBoxItem>
-            <ComboBoxItem>Grayscale</ComboBoxItem>
-          </ComboBox>
+          </Border>
+          <Border Classes="card">
+            <StackPanel>
+              <TextBlock Classes="title">Scan settings</TextBlock>
+              <TextBlock Classes="label">Paper size</TextBlock>
+              <ComboBox x:Name="PaperBox" />
+              <TextBlock Classes="label">Quality</TextBlock>
+              <ComboBox x:Name="ResolutionBox" />
+              <TextBlock Classes="label">Color mode</TextBlock>
+              <ComboBox x:Name="ColorBox">
+                <ComboBoxItem>Color</ComboBoxItem>
+                <ComboBoxItem>Grayscale</ComboBoxItem>
+              </ComboBox>
+            </StackPanel>
+          </Border>
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
 
-    <Border Grid.Column="1" Background="#18808080">
+    <!-- Middle: the chosen page -->
+    <Border Grid.Column="1" Margin="8,16" CornerRadius="8" ClipToBounds="True"
+            Background="{DynamicResource StageBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1">
       <Panel>
-        <StackPanel x:Name="EmptyHint" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="24">
-          <TextBlock FontSize="20" HorizontalAlignment="Center">Place a page face down on the glass</TextBlock>
-          <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center">Scan each page in turn, then save them all as one PDF.</TextBlock>
+        <StackPanel x:Name="EmptyHint" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" Margin="24">
+          <TextBlock Classes="icon" Text="&#xE8FE;" FontSize="56" HorizontalAlignment="Center" Margin="0,0,0,8"
+                     Foreground="{DynamicResource SubtleText}" />
+          <TextBlock FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap">Place a page face down on the glass</TextBlock>
+          <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                     Foreground="{DynamicResource SubtleText}">Scan each page in turn, then save them all as one PDF.</TextBlock>
         </StackPanel>
-        <DockPanel x:Name="PreviewPanel" IsVisible="False" Margin="16">
-          <WrapPanel x:Name="PageTools" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,12,0,0" ItemSpacing="6">
-            <Button Click="OnRotateLeft">Rotate left</Button>
-            <Button Click="OnRotateRight">Rotate right</Button>
-            <Button x:Name="UpButton" Click="OnMoveUp">Move up</Button>
-            <Button x:Name="DownButton" Click="OnMoveDown">Move down</Button>
-            <Button Click="OnDelete">Delete page</Button>
-          </WrapPanel>
-          <Viewbox>
-            <LayoutTransformControl x:Name="PreviewRotation">
-              <Image x:Name="Preview" />
-            </LayoutTransformControl>
+        <DockPanel x:Name="PreviewPanel" IsVisible="False">
+          <Border DockPanel.Dock="Bottom" Classes="card" Padding="4" HorizontalAlignment="Center" Margin="0,0,0,16"
+                  BoxShadow="0 2 8 0 #28000000">
+            <StackPanel x:Name="PageTools" Orientation="Horizontal" Spacing="2">
+              <Button Classes="subtle tool" Click="OnRotateLeft" ToolTip.Tip="Rotate left" AutomationProperties.Name="Rotate left">
+                <TextBlock Classes="icon" Text="&#xE7AD;">
+                  <TextBlock.RenderTransform><ScaleTransform ScaleX="-1" /></TextBlock.RenderTransform>
+                </TextBlock>
+              </Button>
+              <Button Classes="subtle tool" Click="OnRotateRight" ToolTip.Tip="Rotate right" AutomationProperties.Name="Rotate right">
+                <TextBlock Classes="icon" Text="&#xE7AD;" />
+              </Button>
+              <Border Width="1" Margin="4,6" Background="{DynamicResource CardBorder}" />
+              <Button x:Name="UpButton" Classes="subtle tool" Click="OnMoveUp" ToolTip.Tip="Move up" AutomationProperties.Name="Move up">
+                <TextBlock Classes="icon" Text="&#xE74A;" />
+              </Button>
+              <Button x:Name="DownButton" Classes="subtle tool" Click="OnMoveDown" ToolTip.Tip="Move down" AutomationProperties.Name="Move down">
+                <TextBlock Classes="icon" Text="&#xE74B;" />
+              </Button>
+              <Border Width="1" Margin="4,6" Background="{DynamicResource CardBorder}" />
+              <Button Classes="subtle tool" Click="OnDelete" ToolTip.Tip="Delete page" AutomationProperties.Name="Delete page">
+                <TextBlock Classes="icon" Text="&#xE74D;" />
+              </Button>
+            </StackPanel>
+          </Border>
+          <Viewbox Margin="12,12,12,4">
+            <!-- The padding leaves room for the shadow, which the Viewbox scales down with the page.
+                 The shadow is outside the rotation, so it always falls downwards. -->
+            <Border Padding="48">
+              <Border Background="White" BoxShadow="0 10 40 0 #48000000">
+                <LayoutTransformControl x:Name="PreviewRotation">
+                  <Image x:Name="Preview" />
+                </LayoutTransformControl>
+              </Border>
+            </Border>
           </Viewbox>
         </DockPanel>
       </Panel>
     </Border>
 
-    <ListBox x:Name="PageList" Grid.Column="2" SelectionChanged="OnPageSelected" AutomationProperties.Name="Pages">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="local:PageItem">
-          <StackPanel HorizontalAlignment="Center" Margin="0,6" Spacing="4">
-            <LayoutTransformControl HorizontalAlignment="Center">
-              <LayoutTransformControl.LayoutTransform><RotateTransform Angle="{Binding Rotation}" /></LayoutTransformControl.LayoutTransform>
-              <Image Source="{Binding Thumbnail}" Width="110" />
-            </LayoutTransformControl>
-            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" />
+    <!-- Right: the document -->
+    <DockPanel Grid.Column="2" Margin="8,16,16,16">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,12,0,0">
+        <Button x:Name="SaveButton" Classes="wide" Click="OnSave" HotKey="Ctrl+S">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE74E;" />
+            <TextBlock>Save as PDF…</TextBlock>
           </StackPanel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+        </Button>
+        <Button x:Name="NewButton" Classes="wide subtle" Click="OnNew">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE710;" FontSize="14" />
+            <TextBlock>Start a new document</TextBlock>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <Border Classes="card" Padding="0" ClipToBounds="True">
+        <DockPanel>
+          <TextBlock x:Name="PagesTitle" DockPanel.Dock="Top" Classes="title" Margin="16,14,16,8" />
+          <Panel>
+            <TextBlock x:Name="NoPages" Margin="16,0" TextWrapping="Wrap" Foreground="{DynamicResource SubtleText}">Scanned pages appear here.</TextBlock>
+            <ListBox x:Name="PageList" Background="Transparent" SelectionChanged="OnPageSelected" AutomationProperties.Name="Pages">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:PageItem">
+                  <StackPanel HorizontalAlignment="Center" Spacing="6">
+                    <Border Classes="thumb" HorizontalAlignment="Center">
+                      <Border Background="White" BoxShadow="0 1 4 0 #38000000">
+                        <LayoutTransformControl>
+                          <LayoutTransformControl.LayoutTransform><RotateTransform Angle="{Binding Rotation}" /></LayoutTransformControl.LayoutTransform>
+                          <Image Source="{Binding Thumbnail}" Width="110" />
+                        </LayoutTransformControl>
+                      </Border>
+                    </Border>
+                    <TextBlock Text="{Binding Label}" FontSize="12" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </DockPanel>
 
-    <Border Grid.Row="1" Grid.ColumnSpan="3" Padding="20,10" BorderBrush="#30808080" BorderThickness="0,1,0,0">
-      <DockPanel>
-        <ProgressBar x:Name="Busy" DockPanel.Dock="Right" Width="160" IsIndeterminate="True" IsVisible="False" />
-        <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-      </DockPanel>
+    <!-- Bottom: what is happening -->
+    <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0">
+      <Panel>
+        <ProgressBar x:Name="Busy" VerticalAlignment="Top" IsIndeterminate="True" IsVisible="False"
+                     MinHeight="3" Height="3" CornerRadius="0" Background="Transparent" />
+        <TextBlock x:Name="Status" Margin="20,10" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </Panel>
     </Border>
   </Grid>
 </Window>
