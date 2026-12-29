@@ -90,5 +90,6 @@ To turn it on:
 | `specs/escl-scanning.md` | How scanning works over the network, and what the TS6000 reported |
 | `build.ps1`, `test.ps1`, `fake-scanner.ps1` | Build tools |
 | `.github/workflows` | What GitHub runs: `ci.yml` for tests and builds, `release.yml` for releases |
+| `.github/dependabot.yml` | Has Dependabot open pull requests for newer libraries and GitHub Actions, once a week |
 | `global.json` | Keeps the build on the .NET 10 SDK when a newer one is also installed |
 | `CLAUDE.md` | Notes for Claude when working on this code |
